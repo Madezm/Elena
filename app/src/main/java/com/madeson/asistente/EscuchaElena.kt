@@ -7,7 +7,10 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
@@ -20,6 +23,9 @@ class EscuchaElena : Service(), RecognitionListener {
 
     private var servicio: SpeechService? = null
     private var modelo: Model? = null
+    private var modoOrden = false
+    private val manejador = Handler(Looper.getMainLooper())
+    private val cancelarOrden = Runnable { volverAEscucharNombre() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -100,32 +106,66 @@ class EscuchaElena : Service(), RecognitionListener {
 
     private fun empezarAEscuchar() {
         val m = modelo ?: return
+        modoOrden = false
         mostrarNotificacion("Di: Hey Elena")
         val reconocedor = Recognizer(m, 16000.0f, "[\"hey elena\", \"[unk]\"]")
+        servicio?.stop()
         servicio = SpeechService(reconocedor, 16000.0f)
         servicio?.startListening(this)
     }
 
-    private fun despertar() {
+    private fun escucharOrden() {
+        val m = modelo ?: return
+        modoOrden = true
+        mostrarNotificacion("Te escucho...")
+        val reconocedor = Recognizer(m, 16000.0f)
         servicio?.stop()
-        servicio = null
-        LucesElena.mostrar(this, 10)
-        val i = Intent(this, MainActivity::class.java)
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        i.putExtra("escuchar", true)
-        startActivity(i)
-        Thread {
-            Thread.sleep(8000)
-            empezarAEscuchar()
-        }.start()
+        servicio = SpeechService(reconocedor, 16000.0f)
+        servicio?.startListening(this)
+        manejador.removeCallbacks(cancelarOrden)
+        manejador.postDelayed(cancelarOrden, 10000)
+    }
+
+    private fun volverAEscucharNombre() {
+        LucesElena.ocultar()
+        Thread { empezarAEscuchar() }.start()
+    }
+
+    private fun despertar() {
+        LucesElena.mostrar(this, 12)
+        escucharOrden()
+    }
+
+    private fun textoDe(json: String?, clave: String): String {
+        if (json == null) return ""
+        return try {
+            JSONObject(json).optString(clave, "")
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun recibirOrden(frase: String) {
+        manejador.removeCallbacks(cancelarOrden)
+        val limpia = frase.replace("hey elena", "").trim()
+        if (limpia.isEmpty()) return
+        Comandos.ejecutar(this, limpia)
+        volverAEscucharNombre()
     }
 
     override fun onPartialResult(hypothesis: String?) {
-        if (hypothesis != null && hypothesis.contains("hey elena")) despertar()
+        if (!modoOrden) {
+            if (textoDe(hypothesis, "partial").contains("hey elena")) despertar()
+        }
     }
 
     override fun onResult(hypothesis: String?) {
-        if (hypothesis != null && hypothesis.contains("hey elena")) despertar()
+        if (modoOrden) {
+            val frase = textoDe(hypothesis, "text")
+            if (frase.isNotEmpty()) recibirOrden(frase)
+        } else {
+            if (textoDe(hypothesis, "text").contains("hey elena")) despertar()
+        }
     }
 
     override fun onFinalResult(hypothesis: String?) {}
@@ -135,6 +175,7 @@ class EscuchaElena : Service(), RecognitionListener {
     override fun onTimeout() {}
 
     override fun onDestroy() {
+        manejador.removeCallbacks(cancelarOrden)
         LucesElena.ocultar()
         servicio?.stop()
         servicio?.shutdown()
