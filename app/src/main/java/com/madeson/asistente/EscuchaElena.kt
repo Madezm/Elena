@@ -1,4 +1,3 @@
-
 package com.madeson.asistente
 
 import android.app.Notification
@@ -110,6 +109,7 @@ class EscuchaElena : Service(), RecognitionListener {
     private fun despertar() {
         servicio?.stop()
         servicio = null
+        LucesElena.mostrar(this, 10)
         val i = Intent(this, MainActivity::class.java)
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         i.putExtra("escuchar", true)
@@ -135,6 +135,7 @@ class EscuchaElena : Service(), RecognitionListener {
     override fun onTimeout() {}
 
     override fun onDestroy() {
+        LucesElena.ocultar()
         servicio?.stop()
         servicio?.shutdown()
         super.onDestroy()
