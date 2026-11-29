@@ -106,11 +106,18 @@ object Comandos {
         return null
     }
 
+    private fun limpiarNombre(texto: String): String {
+        var t = texto.lowercase(Locale.getDefault()).replace(" ", "")
+        t = t.replace("tictoc", "tiktok").replace("tiktoc", "tiktok").replace("ticktock", "tiktok")
+        return t
+    }
+
     private fun abrirApp(contexto: Context, nombre: String) {
         val pm = contexto.packageManager
         val lanzador = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val buscado = limpiarNombre(nombre)
         val app = pm.queryIntentActivities(lanzador, 0).firstOrNull {
-            it.loadLabel(pm).toString().lowercase(Locale.getDefault()).contains(nombre)
+            limpiarNombre(it.loadLabel(pm).toString()).contains(buscado)
         }
         val abrir = app?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) }
         if (abrir != null) {
