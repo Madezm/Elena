@@ -33,7 +33,7 @@ class MainActivity : AppCompatActivity() {
         val frase = frases?.firstOrNull()?.lowercase(Locale.getDefault())
         if (frase != null) {
             texto.text = frase
-            Comandos.ejecutar(this, frase)
+            Comandos.ejecutar(this, frase, null)
         }
     }
 
