@@ -3,184 +3,138 @@ package com.madeson.asistente
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.ContactsContract
 import android.speech.tts.TextToSpeech
-import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
-import java.util.Locale
+import java.text.Normalizer
 
 object Comandos {
 
-    private var voz: TextToSpeech? = null
-    private var vozLista = false
-    private var pendiente: String? = null
+    // PEGA TU CLAVE ENTRE LAS COMILLAS (solo en esta linea)
+    private const val CLAVE = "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"
 
-    private fun hablar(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) {
-        if (voz == null) {
-            voz = TextToSpeech(contexto.applicationContext) { estado ->
-                if (estado == TextToSpeech.SUCCESS) {
-                    voz?.language = Locale("es")
-                    vozLista = true
-                    pendiente?.let { voz?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "elena") }
-                    pendiente = null
-                }
-            }
-        }
-        if (vozLista) voz?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "elena")
-        else pendiente = texto
-    }
-
-    fun ejecutar(contexto: Context, fraseOriginal: String) {
-        val frase = fraseOriginal.lowercase(Locale.getDefault()).trim()
-
-        val busqueda = extraerBusqueda(frase)
-        if (busqueda != null) {
-            if (frase.contains("youtube")) {
-                val q = busqueda.replace(" en youtube", "").trim()
-                hablar(contexto, "Buscando $q en YouTube")
-                buscarEnYouTube(contexto, q)
-            } else {
-                hablar(contexto, "Buscando $busqueda")
-                buscarEnGoogle(contexto, busqueda)
-            }
-            return
-        }
-
-        val contacto = extraerContacto(frase)
-        if (contacto != null) {
-            llamarPorWhatsApp(contexto, contacto)
-            return
-        }
-
-        val app = extraerApp(frase)
-        if (app != null) {
-            abrirApp(contexto, app)
-            return
-        }
-
-        aviso(contexto, "No entendí. Prueba: abre WhatsApp, búscame algo, o llama a alguien")
-    }
-
-    private fun extraerBusqueda(frase: String): String? {
-        val marcas = listOf("búscame ", "busca ", "buscar ", "búsqueme ")
-        for (m in marcas) {
-            val i = frase.indexOf(m)
-            if (i >= 0) {
-                val texto = frase.substring(i + m.length).trim()
-                if (texto.isNotEmpty()) return texto
-            }
-        }
-        return null
-    }
-
-    private fun extraerContacto(frase: String): String? {
-        val marcas = listOf("llama a ", "llamar a ", "llamada a ", "llámale a ")
-        for (m in marcas) {
-            val i = frase.indexOf(m)
-            if (i >= 0) {
-                val nombre = frase.substring(i + m.length)
-                    .replace(" por whatsapp", "")
-                    .replace(" en whatsapp", "")
-                    .trim()
-                if (nombre.isNotEmpty()) return nombre
-            }
-        }
-        return null
-    }
-
-    private fun extraerApp(frase: String): String? {
-        val marcas = listOf("abre ", "abrir ", "abra ", "ejecuta ")
-        for (m in marcas) {
-            val i = frase.indexOf(m)
-            if (i >= 0) {
-                return frase.substring(i + m.length)
-                    .replace("la aplicación de ", "")
-                    .replace("la aplicación ", "")
-                    .replace("la app de ", "")
-                    .replace("la app ", "")
-                    .replace("el ", "")
-                    .replace("la ", "")
-                    .trim()
-            }
-        }
-        return null
+    private fun hablar(tts: TextToSpeech?, texto: String) {
+        tts?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "elena")
     }
 
     private fun limpiarNombre(texto: String): String {
-        var t = texto.lowercase(Locale.getDefault()).replace(" ", "")
-        t = t.replace("tictoc", "tiktok").replace("tiktoc", "tiktok").replace("ticktock", "tiktok")
-        return t
+        val sinAcentos = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        return sinAcentos
+            .replace("tic toc", "tiktok")
+            .replace("tik tok", "tiktok")
+            .replace(" ", "")
     }
 
-    private fun abrirApp(contexto: Context, nombre: String) {
-        val pm = contexto.packageManager
-        val lanzador = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    private fun abrirApp(context: Context, nombre: String): Boolean {
         val buscado = limpiarNombre(nombre)
-        val app = pm.queryIntentActivities(lanzador, 0).firstOrNull {
-            limpiarNombre(it.loadLabel(pm).toString()).contains(buscado)
-        }
-        val abrir = app?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) }
-        if (abrir != null) {
-            hablar(contexto, "Abriendo $nombre")
-            contexto.startActivity(abrir)
-        } else {
-            aviso(contexto, "No encontré $nombre")
-        }
-    }
-
-    private fun buscarEnGoogle(contexto: Context, texto: String) {
-        val q = URLEncoder.encode(texto, "UTF-8")
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q"))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        contexto.startActivity(intent)
-    }
-
-    private fun buscarEnYouTube(contexto: Context, texto: String) {
-        val q = URLEncoder.encode(texto, "UTF-8")
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q"))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        contexto.startActivity(intent)
-    }
-
-    private fun llamarPorWhatsApp(contexto: Context, nombre: String) {
-        val numero = buscarNumero(contexto, nombre)
-        if (numero == null) {
-            aviso(contexto, "No encontré a $nombre en tus contactos")
-            return
-        }
-        val limpio = numero.filter { it.isDigit() }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$limpio"))
-        intent.setPackage("com.whatsapp")
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            LlamadaAccesibilidad.pedirLlamada()
-            contexto.startActivity(intent)
-            aviso(contexto, "Llamando a $nombre por WhatsApp")
-        } catch (e: Exception) {
-            aviso(contexto, "No pude abrir WhatsApp")
-        }
-    }
-
-    private fun buscarNumero(contexto: Context, nombre: String): String? {
-        val cursor = contexto.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER
-            ),
-            null, null, null
-        ) ?: return null
-        cursor.use {
-            while (it.moveToNext()) {
-                val n = it.getString(0)?.lowercase(Locale.getDefault()) ?: continue
-                if (n.contains(nombre)) return it.getString(1)
+        val pm = context.packageManager
+        val intentBase = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(intentBase, 0)
+        for (info in apps) {
+            val etiqueta = limpiarNombre(info.loadLabel(pm).toString())
+            if (etiqueta.contains(buscado) || buscado.contains(etiqueta)) {
+                val lanzar = pm.getLaunchIntentForPackage(info.activityInfo.packageName)
+                if (lanzar != null) {
+                    lanzar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(lanzar)
+                    return true
+                }
             }
         }
-        return null
+        return false
     }
 
-    private fun aviso(contexto: Context, texto: String) {
-        Toast.makeText(contexto, texto, Toast.LENGTH_LONG).show()
-        hablar(contexto, texto)
+    private fun buscarEnGoogle(context: Context, consulta: String) {
+        val url = "https://www.google.com/search?q=" + URLEncoder.encode(consulta, "UTF-8")
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
+    }
+
+    private fun buscarEnYoutube(context: Context, consulta: String) {
+        val url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(consulta, "UTF-8")
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(i)
+    }
+
+    private fun consultarIA(pregunta: String): String {
+        if (CLAVE == "PEGA_AQUI_TU_CLAVE") {
+            return "Falta poner mi clave de inteligencia en el codigo."
+        }
+        return try {
+            val url = URL("https://openrouter.ai/api/v1/chat/completions")
+            val con = url.openConnection() as HttpURLConnection
+            con.requestMethod = "POST"
+            con.connectTimeout = 15000
+            con.readTimeout = 30000
+            con.setRequestProperty("Content-Type", "application/json")
+            con.setRequestProperty("Authorization", "Bearer " + CLAVE)
+            con.doOutput = true
+
+            val mensajes = JSONArray()
+            mensajes.put(JSONObject()
+                .put("role", "system")
+                .put("content", "Eres Elena, una asistente de voz en español. Responde corto y claro, en máximo tres frases, sin símbolos ni listas."))
+            mensajes.put(JSONObject()
+                .put("role", "user")
+                .put("content", pregunta))
+
+            val cuerpo = JSONObject()
+                .put("model", "openrouter/free")
+                .put("messages", mensajes)
+
+            con.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
+
+            val codigo = con.responseCode
+            if (codigo == 401) return "Mi clave no funciona. Revisa que este bien pegada."
+            if (codigo == 429) return "Ya use todas mis preguntas gratis por ahora. Intenta en un rato."
+            if (codigo != 200) return "Tuve un problema. Codigo " + codigo
+
+            val texto = con.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(texto)
+            json.getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+                .trim()
+        } catch (e: Exception) {
+            "No pude conectarme. Revisa internet."
+        }
+    }
+
+    fun ejecutar(context: Context, frase: String, tts: TextToSpeech?) {
+        val f = frase.lowercase().trim()
+
+        when {
+            f.startsWith("abre ") || f.startsWith("abrir ") -> {
+                val nombre = f.substringAfter(" ")
+                if (abrirApp(context, nombre)) {
+                    hablar(tts, "Abriendo " + nombre)
+                } else {
+                    hablar(tts, "No encontre " + nombre)
+                }
+            }
+            f.contains("youtube") && (f.startsWith("busca") || f.startsWith("buscar")) -> {
+                val q = f.substringAfter("busca").replace("en youtube", "").replace("youtube", "").trim()
+                hablar(tts, "Buscando en YouTube")
+                buscarEnYoutube(context, q)
+            }
+            f.startsWith("busca ") || f.startsWith("buscar ") -> {
+                val q = f.substringAfter(" ").trim()
+                hablar(tts, "Buscando " + q)
+                buscarEnGoogle(context, q)
+            }
+            else -> {
+                Thread {
+                    val respuesta = consultarIA(frase)
+                    hablar(tts, respuesta)
+                }.start()
+            }
+        }
     }
 }
