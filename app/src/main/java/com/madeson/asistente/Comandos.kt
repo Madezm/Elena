@@ -15,7 +15,7 @@ object Comandos {
     private var vozLista = false
     private var pendiente: String? = null
 
-    private fun hablar(contexto: Context, texto: String) {
+    private fun hablar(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) {
         if (voz == null) {
             voz = TextToSpeech(contexto.applicationContext) { estado ->
                 if (estado == TextToSpeech.SUCCESS) {
