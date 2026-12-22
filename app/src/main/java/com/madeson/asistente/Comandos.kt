@@ -18,7 +18,7 @@ import java.util.Locale
 object Comandos {
 
     // PEGA TU CLAVE ENTRE LAS COMILLAS (solo en esta linea)
-    private const val CLAVE = "PEGA_AQUI_TU_CLAVE"
+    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
 
     private var voz: TextToSpeech? = null
     private var vozLista = false
