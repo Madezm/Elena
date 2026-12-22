@@ -149,7 +149,7 @@ class EscuchaElena : Service(), RecognitionListener {
         manejador.removeCallbacks(cancelarOrden)
         val limpia = frase.replace("hey elena", "").trim()
         if (limpia.isEmpty()) return 
-        Comandos.ejecutar(this, limpia, null)
+        Comandos.ejecutar(this, limpia)
         volverAEscucharNombre()
     }
 
