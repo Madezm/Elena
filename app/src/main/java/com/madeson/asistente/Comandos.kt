@@ -3,13 +3,22 @@ package com.madeson.asistente
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.speech.tts.TextToSpeech
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 
 object Comandos {
+
+    // PEGA TU CLAVE ENTRE LAS COMILLAS (solo en esta linea)
+    private const val CLAVE = "PEGA_AQUI_TU_CLAVE"
 
     private var voz: TextToSpeech? = null
     private var vozLista = false
@@ -58,7 +67,70 @@ object Comandos {
             return
         }
 
-        aviso(contexto, "No entendí. Prueba: abre WhatsApp, búscame algo, o llama a alguien")
+        preguntarALaIA(contexto, fraseOriginal)
+    }
+
+    private fun preguntarALaIA(contexto: Context, pregunta: String) {
+        if (CLAVE == "PEGA_AQUI_TU_CLAVE") {
+            aviso(contexto, "Falta poner la clave de la inteligencia")
+            return
+        }
+        hablar(contexto, "Un momento")
+        Thread {
+            val respuesta = try {
+                consultarIA(pregunta)
+            } catch (e: Exception) {
+                "No pude conectarme. Revisa internet"
+            }
+            Handler(Looper.getMainLooper()).post {
+                aviso(contexto, respuesta)
+            }
+        }.start()
+    }
+
+    private fun consultarIA(pregunta: String): String {
+        val url = URL("https://openrouter.ai/api/v1/chat/completions")
+        val con = url.openConnection() as HttpURLConnection
+        con.requestMethod = "POST"
+        con.connectTimeout = 15000
+        con.readTimeout = 30000
+        con.setRequestProperty("Content-Type", "application/json")
+        con.setRequestProperty("Authorization", "Bearer " + CLAVE)
+        con.doOutput = true
+
+        val mensajes = JSONArray()
+        mensajes.put(
+            JSONObject()
+                .put("role", "system")
+                .put(
+                    "content",
+                    "Eres Elena, una asistente de voz en español. Responde corto y claro, en máximo tres frases, sin símbolos ni listas."
+                )
+        )
+        mensajes.put(
+            JSONObject()
+                .put("role", "user")
+                .put("content", pregunta)
+        )
+
+        val cuerpo = JSONObject()
+            .put("model", "openrouter/free")
+            .put("messages", mensajes)
+
+        con.outputStream.use { it.write(cuerpo.toString().toByteArray()) }
+
+        val codigo = con.responseCode
+        if (codigo == 401) return "Mi clave no funciona. Revisa que esté bien pegada"
+        if (codigo == 429) return "Ya usé todas mis preguntas gratis por ahora. Intenta en un rato"
+        if (codigo != 200) return "Tuve un problema. Código $codigo"
+
+        val texto = con.inputStream.bufferedReader().use { it.readText() }
+        return JSONObject(texto)
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .getString("content")
+            .trim()
     }
 
     private fun extraerBusqueda(frase: String): String? {
